@@ -27,9 +27,22 @@ type Feed struct {
 	Title      string     `yaml:"title"`
 	PageURL    string     `yaml:"page_url"`
 	SourceType SourceType `yaml:"source_type"`
-	SourceURL  string     `yaml:"source_url"`
+	SourceURL  string     `yaml:"source_url,omitempty"` // rss_proxy: upstream feed URL
+	Selectors  *Selectors `yaml:"selectors,omitempty"`  // scrape: CSS selectors
 	TTL        Duration   `yaml:"ttl,omitempty"`
 	CreatedAt  time.Time  `yaml:"created_at"`
+}
+
+// Selectors describes how to extract feed items from an HTML page when
+// SourceType == SourceScrape. Item is required; the rest are optional and
+// applied relative to each matched Item element.
+type Selectors struct {
+	Item        string `yaml:"item"`
+	Title       string `yaml:"title,omitempty"`
+	Link        string `yaml:"link,omitempty"`        // element whose href is the link
+	Description string `yaml:"description,omitempty"`
+	Date        string `yaml:"date,omitempty"`
+	DateAttr    string `yaml:"date_attr,omitempty"`   // attr to read on the Date element (e.g. "datetime")
 }
 
 // Duration is a YAML-friendly wrapper around time.Duration ("30m", "2h").

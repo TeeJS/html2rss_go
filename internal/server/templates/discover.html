@@ -5,14 +5,19 @@
   <title>Discover — html2rss</title>
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #222; }
     h1 { font-size: 1.5rem; }
-    label { display: block; margin: 0.5rem 0 0.25rem; }
-    input[type=text], input[type=url] { width: 100%; padding: 0.45rem; box-sizing: border-box; }
+    h2 { font-size: 1.1rem; margin-top: 1.25rem; }
+    label { display: block; margin: 0.5rem 0 0.25rem; font-weight: 500; }
+    .hint { font-weight: 400; color: #666; font-size: 0.85rem; }
+    input[type=text], input[type=url] { width: 100%; padding: 0.45rem; box-sizing: border-box; font-family: inherit; }
+    input.mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.9rem; }
     .error { color: #b00; background: #fdecea; padding: 0.75rem 1rem; border-radius: 4px; }
-    .panel { background: #f5f5f5; padding: 1rem; border-radius: 4px; margin: 1rem 0; }
-    button { cursor: pointer; padding: 0.4rem 0.9rem; }
+    .panel { background: #f5f5f5; padding: 1rem 1.25rem; border-radius: 4px; margin: 1rem 0; }
+    button { cursor: pointer; padding: 0.45rem 1rem; font-size: 0.95rem; }
     code { background: #eee; padding: 0.1rem 0.3rem; border-radius: 3px; word-break: break-all; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    @media (max-width: 520px) { .row { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -24,20 +29,67 @@
     <div class="error"><strong>Error:</strong> {{ .Error }}</div>
   {{ else if .NoRSS }}
     <div class="panel">
-      <p>No <code>&lt;link rel="alternate" type="application/rss+xml"&gt;</code> on that page.</p>
-      <p><em>Manual CSS-selector configuration (V2) is not yet available. Try another URL for now.</em></p>
+      <p>No <code>&lt;link rel="alternate" type="application/rss+xml"&gt;</code> on that page. Configure CSS selectors below and click <strong>Preview</strong> to see what gets extracted.</p>
+      <form method="post" action="/feeds/scrape/preview">
+        <input type="hidden" name="page_url" value="{{ .PageURL }}">
+
+        <div class="row">
+          <div>
+            <label for="title">Feed title</label>
+            <input id="title" type="text" name="title" value="{{ .Title }}" required>
+          </div>
+          <div>
+            <label for="slug">Slug</label>
+            <input id="slug" type="text" name="slug" value="{{ .Slug }}" pattern="^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$" required>
+          </div>
+        </div>
+
+        <h2>Selectors</h2>
+        <p class="hint">CSS selectors. <code>item</code> is required and selects the repeating article element. The others are evaluated relative to each match.</p>
+
+        <label for="sel_item">item <span class="hint">(required, e.g. <code>article</code>, <code>.post</code>, <code>li.entry</code>)</span></label>
+        <input id="sel_item" type="text" name="sel_item" class="mono" required placeholder="article">
+
+        <div class="row">
+          <div>
+            <label for="sel_title">title <span class="hint">(text)</span></label>
+            <input id="sel_title" type="text" name="sel_title" class="mono" placeholder="h2, .title">
+          </div>
+          <div>
+            <label for="sel_link">link <span class="hint">(element whose <code>href</code> is the article URL)</span></label>
+            <input id="sel_link" type="text" name="sel_link" class="mono" placeholder="h2 a">
+          </div>
+        </div>
+
+        <label for="sel_description">description <span class="hint">(optional, text)</span></label>
+        <input id="sel_description" type="text" name="sel_description" class="mono" placeholder="p.summary">
+
+        <div class="row">
+          <div>
+            <label for="sel_date">date <span class="hint">(element)</span></label>
+            <input id="sel_date" type="text" name="sel_date" class="mono" placeholder="time">
+          </div>
+          <div>
+            <label for="sel_date_attr">date attr <span class="hint">(read this attribute instead of text, e.g. <code>datetime</code>)</span></label>
+            <input id="sel_date_attr" type="text" name="sel_date_attr" class="mono" placeholder="datetime">
+          </div>
+        </div>
+
+        <p style="margin-top: 1rem"><button type="submit">Preview</button></p>
+      </form>
     </div>
   {{ else }}
     <div class="panel">
       <p>Found an RSS feed: <code>{{ .Discovered.RSSURL }}</code></p>
       <form method="post" action="/feeds">
+        <input type="hidden" name="source_type" value="rss_proxy">
         <input type="hidden" name="page_url" value="{{ .PageURL }}">
         <input type="hidden" name="source_url" value="{{ .Discovered.RSSURL }}">
         <label for="title">Title</label>
         <input id="title" type="text" name="title" value="{{ .Title }}" required>
         <label for="slug">Slug (URL path component)</label>
         <input id="slug" type="text" name="slug" value="{{ .Slug }}" pattern="^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$" required>
-        <p><button type="submit">Save feed</button></p>
+        <p style="margin-top: 1rem"><button type="submit">Save feed</button></p>
       </form>
     </div>
   {{ end }}

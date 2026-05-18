@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Preview — html2rss</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    h1 { font-size: 1.5rem; }
+    h2 { font-size: 1.1rem; }
+    .item { border: 1px solid #ddd; padding: 0.75rem 1rem; margin: 0.5rem 0; border-radius: 4px; }
+    .item h3 { margin: 0 0 0.25rem 0; font-size: 1rem; }
+    .item small { color: #666; word-break: break-all; }
+    .item p { margin: 0.5rem 0 0; color: #444; font-size: 0.9rem; }
+    .item .date { color: #888; font-size: 0.8rem; }
+    .error { color: #b00; background: #fdecea; padding: 0.75rem 1rem; border-radius: 4px; }
+    .empty { color: #b67; background: #fef6e7; padding: 0.75rem 1rem; border-radius: 4px; }
+    .panel { background: #f5f5f5; padding: 1rem 1.25rem; border-radius: 4px; margin: 1rem 0; }
+    button { cursor: pointer; padding: 0.45rem 1rem; font-size: 0.95rem; }
+    button.secondary { background: #fff; }
+    code { background: #eee; padding: 0.1rem 0.3rem; border-radius: 3px; word-break: break-all; font-size: 0.85rem; }
+    .selectors { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.85rem; color: #555; }
+    .selectors div { margin: 0.15rem 0; }
+  </style>
+</head>
+<body>
+  <h1>Preview</h1>
+  <p><a href="/">← back</a></p>
+  <p>Page: <code>{{ .PageURL }}</code></p>
+
+  <div class="panel">
+    <strong>Selectors</strong>
+    <div class="selectors">
+      <div>item = <code>{{ .Selectors.Item }}</code></div>
+      {{ with .Selectors.Title }}<div>title = <code>{{ . }}</code></div>{{ end }}
+      {{ with .Selectors.Link }}<div>link = <code>{{ . }}</code></div>{{ end }}
+      {{ with .Selectors.Description }}<div>description = <code>{{ . }}</code></div>{{ end }}
+      {{ with .Selectors.Date }}<div>date = <code>{{ . }}</code>{{ with $.Selectors.DateAttr }} (attr: <code>{{ . }}</code>){{ end }}</div>{{ end }}
+    </div>
+  </div>
+
+  {{ if .Error }}
+    <div class="error"><strong>Error:</strong> {{ .Error }}</div>
+    <p><a href="javascript:history.back()">← edit selectors</a></p>
+  {{ else if not .Items }}
+    <div class="empty">No items matched. Try a different <code>item</code> selector. <a href="javascript:history.back()">← edit selectors</a></div>
+  {{ else }}
+    <h2>Extracted items{{ if .Truncated }} (first {{ len .Items }}){{ else }} ({{ len .Items }}){{ end }}</h2>
+    {{ range .Items }}
+      <div class="item">
+        <h3>{{ if .Title }}{{ .Title }}{{ else }}<em>(no title)</em>{{ end }}</h3>
+        {{ if .Link }}<small><a href="{{ .Link }}" target="_blank" rel="noopener">{{ .Link }}</a></small>{{ else }}<small><em>(no link)</em></small>{{ end }}
+        {{ if .HasDate }}<div class="date">{{ .Date.Format "2006-01-02 15:04 MST" }}</div>{{ end }}
+        {{ if .Description }}<p>{{ .Description }}</p>{{ end }}
+      </div>
+    {{ end }}
+
+    <form method="post" action="/feeds" style="margin-top: 1.5rem">
+      <input type="hidden" name="source_type" value="scrape">
+      <input type="hidden" name="page_url" value="{{ .PageURL }}">
+      <input type="hidden" name="title" value="{{ .Title }}">
+      <input type="hidden" name="slug" value="{{ .Slug }}">
+      <input type="hidden" name="sel_item" value="{{ .Selectors.Item }}">
+      <input type="hidden" name="sel_title" value="{{ .Selectors.Title }}">
+      <input type="hidden" name="sel_link" value="{{ .Selectors.Link }}">
+      <input type="hidden" name="sel_description" value="{{ .Selectors.Description }}">
+      <input type="hidden" name="sel_date" value="{{ .Selectors.Date }}">
+      <input type="hidden" name="sel_date_attr" value="{{ .Selectors.DateAttr }}">
+      <button type="submit">Save feed as <code>{{ .Slug }}</code></button>
+      <a href="javascript:history.back()" style="margin-left: 0.75rem">← edit selectors</a>
+    </form>
+  {{ end }}
+</body>
+</html>
