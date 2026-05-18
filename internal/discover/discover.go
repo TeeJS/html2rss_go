@@ -1,6 +1,7 @@
 package discover
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
+	"github.com/mmcdole/gofeed"
 )
 
 const (
@@ -25,11 +27,16 @@ var httpClient = &http.Client{Timeout: defaultTimeout}
 type Result struct {
 	PageURL string
 	Title   string
-	RSSURL  string // empty if no feed link found (V2: heuristic + manual selectors)
+	RSSURL  string // empty if no feed link found
 }
 
 // Discover fetches pageURL and looks for hints to build a feed.
-// V1 scope: just looks for <link rel="alternate" type="application/rss+xml"> (or atom+xml).
+//
+// Two paths:
+//  1. If the URL itself returns an RSS/Atom feed (detected by Content-Type
+//     or root-element sniff), RSSURL is set to pageURL.
+//  2. Otherwise, parse the body as HTML and look for
+//     <link rel="alternate" type="application/rss+xml"> (or atom+xml).
 func Discover(ctx context.Context, pageURL string) (*Result, error) {
 	u, err := url.Parse(pageURL)
 	if err != nil {
@@ -44,7 +51,7 @@ func Discover(ctx context.Context, pageURL string) (*Result, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", userAgent)
-	req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
+	req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,application/rss+xml;q=0.9,application/atom+xml;q=0.9,application/xml;q=0.8,*/*;q=0.5")
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
@@ -55,7 +62,51 @@ func Discover(ctx context.Context, pageURL string) (*Result, error) {
 		return nil, fmt.Errorf("fetch %s: status %d", pageURL, resp.StatusCode)
 	}
 
-	doc, err := goquery.NewDocumentFromReader(io.LimitReader(resp.Body, maxBody))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	if err != nil {
+		return nil, err
+	}
+
+	if looksLikeFeed(resp.Header.Get("Content-Type"), body) {
+		return discoverFromFeed(pageURL, body), nil
+	}
+	return discoverFromHTML(pageURL, u, body)
+}
+
+// looksLikeFeed reports whether the response body is an RSS or Atom feed,
+// based on Content-Type and, as a fallback, a small root-element sniff.
+func looksLikeFeed(contentType string, body []byte) bool {
+	ct := strings.ToLower(contentType)
+	if strings.Contains(ct, "application/rss+xml") ||
+		strings.Contains(ct, "application/atom+xml") {
+		return true
+	}
+	if strings.Contains(ct, "xml") || ct == "" || strings.Contains(ct, "text/plain") {
+		head := body
+		if len(head) > 2048 {
+			head = head[:2048]
+		}
+		s := strings.ToLower(string(head))
+		// Match <rss or <feed even if preceded by an XML prolog / whitespace.
+		if strings.Contains(s, "<rss") || strings.Contains(s, "<feed") {
+			return true
+		}
+	}
+	return false
+}
+
+func discoverFromFeed(pageURL string, body []byte) *Result {
+	res := &Result{PageURL: pageURL, RSSURL: pageURL}
+	if parsed, err := gofeed.NewParser().ParseString(string(body)); err == nil {
+		if t := strings.TrimSpace(parsed.Title); t != "" {
+			res.Title = t
+		}
+	}
+	return res
+}
+
+func discoverFromHTML(pageURL string, base *url.URL, body []byte) (*Result, error) {
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("parse html: %w", err)
 	}
@@ -75,7 +126,7 @@ func Discover(ctx context.Context, pageURL string) (*Result, error) {
 		if !ok || strings.TrimSpace(href) == "" {
 			return true
 		}
-		abs, err := absoluteURL(u, href)
+		abs, err := absoluteURL(base, href)
 		if err != nil {
 			return true
 		}
