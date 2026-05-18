@@ -14,6 +14,9 @@
     input.mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.9rem; }
     .error { color: #b00; background: #fdecea; padding: 0.75rem 1rem; border-radius: 4px; }
     .panel { background: #f5f5f5; padding: 1rem 1.25rem; border-radius: 4px; margin: 1rem 0; }
+    .panel--rss { background: #e8f3fb; border-left: 3px solid #2c7fb8; }
+    .or-divider { display: flex; align-items: center; gap: 0.75rem; margin: 1.25rem 0; color: #888; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.05em; }
+    .or-divider::before, .or-divider::after { content: ""; flex: 1; height: 1px; background: #ddd; }
     button { cursor: pointer; padding: 0.45rem 1rem; font-size: 0.95rem; }
     code { background: #eee; padding: 0.1rem 0.3rem; border-radius: 3px; word-break: break-all; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
@@ -27,25 +30,56 @@
 
   {{ if .Error }}
     <div class="error"><strong>Error:</strong> {{ .Error }}</div>
-  {{ else if .NoRSS }}
+  {{ else }}
+    {{ if .Discovered.RSSURL }}
+      <div class="panel panel--rss">
+        <h2 style="margin-top: 0">RSS feed found</h2>
+        <p>This page links to an existing feed: <code>{{ .Discovered.RSSURL }}</code></p>
+        <p class="hint">Saving this republishes the upstream feed through this service (briefing fetches our URL, we proxy + cache the upstream).</p>
+        <form method="post" action="/feeds">
+          <input type="hidden" name="source_type" value="rss_proxy">
+          <input type="hidden" name="page_url" value="{{ .PageURL }}">
+          <input type="hidden" name="source_url" value="{{ .Discovered.RSSURL }}">
+          <div class="row">
+            <div>
+              <label for="rss_title">Title</label>
+              <input id="rss_title" type="text" name="title" value="{{ .Title }}" required>
+            </div>
+            <div>
+              <label for="rss_slug">Slug</label>
+              <input id="rss_slug" type="text" name="slug" value="{{ .Slug }}" pattern="^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$" required>
+            </div>
+          </div>
+          <p style="margin-top: 1rem"><button type="submit">Save as RSS proxy</button></p>
+        </form>
+      </div>
+
+      <div class="or-divider"><span>or scrape the page directly</span></div>
+    {{ else }}
+      <div class="panel">
+        <p>No <code>&lt;link rel="alternate" type="application/rss+xml"&gt;</code> on that page. Configure CSS selectors below and click <strong>Preview</strong> to see what gets extracted.</p>
+      </div>
+    {{ end }}
+
     <div class="panel">
-      <p>No <code>&lt;link rel="alternate" type="application/rss+xml"&gt;</code> on that page. Configure CSS selectors below and click <strong>Preview</strong> to see what gets extracted.</p>
+      <h2 style="margin-top: 0">Scrape with CSS selectors</h2>
+      <p class="hint">Use this for broken upstream feeds, when the discovered feed is wider than what you want, or for sites that don't publish RSS at all.</p>
       <form method="post" action="/feeds/scrape/preview">
         <input type="hidden" name="page_url" value="{{ .PageURL }}">
 
         <div class="row">
           <div>
-            <label for="title">Feed title</label>
-            <input id="title" type="text" name="title" value="{{ .Title }}" required>
+            <label for="scrape_title">Feed title</label>
+            <input id="scrape_title" type="text" name="title" value="{{ .Title }}" required>
           </div>
           <div>
-            <label for="slug">Slug</label>
-            <input id="slug" type="text" name="slug" value="{{ .Slug }}" pattern="^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$" required>
+            <label for="scrape_slug">Slug</label>
+            <input id="scrape_slug" type="text" name="slug" value="{{ .Slug }}" pattern="^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$" required>
           </div>
         </div>
 
         <h2>Selectors</h2>
-        <p class="hint">CSS selectors. <code>item</code> is required and selects the repeating article element. The others are evaluated relative to each match.</p>
+        <p class="hint"><code>item</code> is required and selects the repeating article element. The others are evaluated relative to each match. Prefix a sub-selector with <code>&gt;</code> to match only direct children (skips nested duplicates).</p>
 
         <label for="sel_item">item <span class="hint">(required, e.g. <code>article</code>, <code>.post</code>, <code>li.entry</code>)</span></label>
         <input id="sel_item" type="text" name="sel_item" class="mono" required placeholder="article">
@@ -62,7 +96,7 @@
         </div>
 
         <label for="sel_description">description <span class="hint">(optional, text)</span></label>
-        <input id="sel_description" type="text" name="sel_description" class="mono" placeholder="p.summary">
+        <input id="sel_description" type="text" name="sel_description" class="mono" placeholder="> p">
 
         <div class="row">
           <div>
@@ -76,20 +110,6 @@
         </div>
 
         <p style="margin-top: 1rem"><button type="submit">Preview</button></p>
-      </form>
-    </div>
-  {{ else }}
-    <div class="panel">
-      <p>Found an RSS feed: <code>{{ .Discovered.RSSURL }}</code></p>
-      <form method="post" action="/feeds">
-        <input type="hidden" name="source_type" value="rss_proxy">
-        <input type="hidden" name="page_url" value="{{ .PageURL }}">
-        <input type="hidden" name="source_url" value="{{ .Discovered.RSSURL }}">
-        <label for="title">Title</label>
-        <input id="title" type="text" name="title" value="{{ .Title }}" required>
-        <label for="slug">Slug (URL path component)</label>
-        <input id="slug" type="text" name="slug" value="{{ .Slug }}" pattern="^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$" required>
-        <p style="margin-top: 1rem"><button type="submit">Save feed</button></p>
       </form>
     </div>
   {{ end }}
