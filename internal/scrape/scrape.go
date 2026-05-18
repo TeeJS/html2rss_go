@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -82,7 +83,7 @@ func extractItem(node *goquery.Selection, sel *config.Selectors, base *url.URL) 
 	var it Item
 
 	if sel.Title != "" {
-		it.Title = cleanText(node.Find(sel.Title).First().Text())
+		it.Title = cleanText(findSel(node, sel.Title).First().Text())
 	} else {
 		// fall back to the matched element's own text (truncated)
 		it.Title = cleanText(node.Text())
@@ -91,9 +92,9 @@ func extractItem(node *goquery.Selection, sel *config.Selectors, base *url.URL) 
 		}
 	}
 
-	linkSel := node
+	var linkSel *goquery.Selection
 	if sel.Link != "" {
-		linkSel = node.Find(sel.Link).First()
+		linkSel = findSel(node, sel.Link).First()
 	} else {
 		linkSel = node.Find("a").First()
 	}
@@ -104,11 +105,11 @@ func extractItem(node *goquery.Selection, sel *config.Selectors, base *url.URL) 
 	}
 
 	if sel.Description != "" {
-		it.Description = cleanText(node.Find(sel.Description).First().Text())
+		it.Description = cleanText(findSel(node, sel.Description).First().Text())
 	}
 
 	if sel.Date != "" {
-		target := node.Find(sel.Date).First()
+		target := findSel(node, sel.Date).First()
 		var dateStr string
 		if sel.DateAttr != "" {
 			if attr, ok := target.Attr(sel.DateAttr); ok {
@@ -127,8 +128,24 @@ func extractItem(node *goquery.Selection, sel *config.Selectors, base *url.URL) 
 	return it
 }
 
-// dateFormats covers most common patterns seen in the wild. Order doesn't
-// matter for correctness; first match wins.
+// findSel matches descendants of node by default, but if sel starts with
+// ">" it restricts to direct children only (using ChildrenFiltered).
+// Useful when a tag would otherwise pick up nested duplicates (e.g. <p>
+// inside <time> shadowing the article-level <p>).
+func findSel(node *goquery.Selection, sel string) *goquery.Selection {
+	sel = strings.TrimSpace(sel)
+	if strings.HasPrefix(sel, ">") {
+		rest := strings.TrimSpace(sel[1:])
+		if rest == "" {
+			return node.Children()
+		}
+		return node.ChildrenFiltered(rest)
+	}
+	return node.Find(sel)
+}
+
+// dateFormats covers common explicit-year patterns. Order doesn't matter
+// for correctness; first match wins.
 var dateFormats = []string{
 	time.RFC3339,
 	time.RFC3339Nano,
@@ -143,9 +160,49 @@ var dateFormats = []string{
 	"Mon, 02 Jan 2006 15:04:05 MST",
 	"Jan 2, 2006",
 	"January 2, 2006",
+	"Jan 2, 2006 3:04 PM",
+	"January 2, 2006 3:04 PM",
 	"2 Jan 2006",
 	"02 Jan 2006",
 	"2006/01/02",
+}
+
+// dateFormatsNoYear handles patterns where the year is implicit (common on
+// news listing pages). After parsing, the current year is filled in; if
+// that produces a future date by more than a day, we swing back a year.
+var dateFormatsNoYear = []string{
+	"Jan 2 3:04 PM",
+	"January 2 3:04 PM",
+	"Jan 2 3:04PM",
+	"Jan 2 15:04",
+	"January 2 15:04",
+	"Jan 2",
+	"January 2",
+	"01/02 15:04",
+	"01/02",
+	"1/2 15:04",
+	"1/2",
+}
+
+var (
+	ampmRe = regexp.MustCompile(`(?i)\b([ap])\.\s*m\.?`)
+	dashRe = regexp.MustCompile(`\s+[\p{Pd}]\s+`)
+)
+
+// normalizeDateString cleans up common cosmetic irregularities so the
+// layouts above have a fighting chance: "a.m."/"p.m." (with dots) → AM/PM;
+// any kind of dash separator with surrounding spaces → single space;
+// trailing pipe / dash / colon / bullet junk trimmed.
+func normalizeDateString(s string) string {
+	s = ampmRe.ReplaceAllStringFunc(s, func(m string) string {
+		if strings.ToLower(m)[:1] == "a" {
+			return "AM"
+		}
+		return "PM"
+	})
+	s = dashRe.ReplaceAllString(s, " ")
+	s = strings.Trim(s, " |-:•·")
+	return strings.TrimSpace(s)
 }
 
 func parseDate(s string) (time.Time, bool) {
@@ -153,7 +210,29 @@ func parseDate(s string) (time.Time, bool) {
 	if s == "" {
 		return time.Time{}, false
 	}
-	for _, layout := range dateFormats {
+	candidates := []string{s}
+	if norm := normalizeDateString(s); norm != s && norm != "" {
+		candidates = append(candidates, norm)
+	}
+
+	now := time.Now()
+	for _, c := range candidates {
+		if t, ok := tryFormats(c, dateFormats); ok {
+			return t, true
+		}
+		if t, ok := tryFormats(c, dateFormatsNoYear); ok {
+			t = time.Date(now.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), t.Location())
+			if t.After(now.Add(24 * time.Hour)) {
+				t = t.AddDate(-1, 0, 0)
+			}
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+func tryFormats(s string, layouts []string) (time.Time, bool) {
+	for _, layout := range layouts {
 		if t, err := time.Parse(layout, s); err == nil {
 			return t, true
 		}
