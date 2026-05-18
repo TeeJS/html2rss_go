@@ -2,16 +2,19 @@ name: Build & publish Docker image
 
 on:
   push:
-    branches: [master]
+    branches: [main]
     tags: ['v*']
   pull_request:
-    branches: [master]
+    branches: [main]
   workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
   # GHCR requires lowercase image names; hardcode to avoid case mismatches.
   IMAGE_NAME: teejs/html2rss_go
+  # Opt into Node.js 24 ahead of the June 2026 forced migration so the
+  # checkout/setup-go actions stop emitting the deprecation warning.
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
   test:
