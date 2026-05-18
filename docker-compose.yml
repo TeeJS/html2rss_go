@@ -1,0 +1,13 @@
+services:
+  html2rss:
+    build: .
+    image: html2rss:dev
+    container_name: html2rss
+    ports:
+      - "8180:8180"
+    volumes:
+      - ./data:/data
+    environment:
+      HTML2RSS_DATA_DIR: /data
+      HTML2RSS_ADDR: ":8180"
+    restart: unless-stopped

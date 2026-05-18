@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Discover — html2rss</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    h1 { font-size: 1.5rem; }
+    label { display: block; margin: 0.5rem 0 0.25rem; }
+    input[type=text], input[type=url] { width: 100%; padding: 0.45rem; box-sizing: border-box; }
+    .error { color: #b00; background: #fdecea; padding: 0.75rem 1rem; border-radius: 4px; }
+    .panel { background: #f5f5f5; padding: 1rem; border-radius: 4px; margin: 1rem 0; }
+    button { cursor: pointer; padding: 0.4rem 0.9rem; }
+    code { background: #eee; padding: 0.1rem 0.3rem; border-radius: 3px; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <h1>Discover</h1>
+  <p><a href="/">← back</a></p>
+  <p>Page: <code>{{ .PageURL }}</code></p>
+
+  {{ if .Error }}
+    <div class="error"><strong>Error:</strong> {{ .Error }}</div>
+  {{ else if .NoRSS }}
+    <div class="panel">
+      <p>No <code>&lt;link rel="alternate" type="application/rss+xml"&gt;</code> on that page.</p>
+      <p><em>Manual CSS-selector configuration (V2) is not yet available. Try another URL for now.</em></p>
+    </div>
+  {{ else }}
+    <div class="panel">
+      <p>Found an RSS feed: <code>{{ .Discovered.RSSURL }}</code></p>
+      <form method="post" action="/feeds">
+        <input type="hidden" name="page_url" value="{{ .PageURL }}">
+        <input type="hidden" name="source_url" value="{{ .Discovered.RSSURL }}">
+        <label for="title">Title</label>
+        <input id="title" type="text" name="title" value="{{ .Title }}" required>
+        <label for="slug">Slug (URL path component)</label>
+        <input id="slug" type="text" name="slug" value="{{ .Slug }}" pattern="^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$" required>
+        <p><button type="submit">Save feed</button></p>
+      </form>
+    </div>
+  {{ end }}
+</body>
+</html>

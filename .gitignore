@@ -1,0 +1,26 @@
+# build artifacts (anchored: don't shadow cmd/html2rss/ package dir)
+/html2rss
+/html2rss.exe
+/bin/
+/dist/
+
+# runtime data (mounted volume) — never commit user feed configs / cache
+/data/
+
+# timestamped backups (Directive #2)
+.backups/
+
+# Go test / coverage
+*.test
+*.out
+coverage.txt
+vendor/
+
+# editor / IDE
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Claude Code per-project config (may contain local permissions/secrets)
+.claude/
